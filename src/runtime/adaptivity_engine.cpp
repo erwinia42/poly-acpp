@@ -61,6 +61,11 @@ bool is_likely_invariant_argument(common::db::kernel_entry &kernel_entry,
   const int relative_trigger_min_size =
       application::get_settings().get<setting::jitopt_iads_relative_threshold_min_data>();
 
+  // Zero thresholds explicitly request specialization on every invocation,
+  // including the first observation of an argument value.
+  if(relative_specialization_threshold == 0.0 && relative_trigger_min_size == 0)
+    return true;
+
   // In case we find an empty slot, this stores its index.
   int empty_slot = -1;
 

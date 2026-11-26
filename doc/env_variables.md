@@ -39,6 +39,11 @@
   * `sleef`: Use SLEEF.
   * `armpl`: Use amath from Arm Performance Libraries.
 
+To specialize eligible scalar arguments on every invocation, including the first,
+set `ACPP_ADAPTIVITY_LEVEL=2`, `ACPP_JITOPT_IADS_RELATIVE_THRESHOLD=0`, and
+`ACPP_JITOPT_IADS_RELATIVE_THRESHOLD_MIN_DATA=0`. Setting both thresholds to zero
+bypasses the observation heuristic. Other settings retain the existing behavior.
+
 ## Environment variables to control dumping IR during JIT compilation
 
 AdaptiveCpp can dump the IR of the code during stage 2 compilation (JIT compilation) at various stages in the processing and optimization pipeline.
