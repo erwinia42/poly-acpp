@@ -477,8 +477,8 @@ if(BUILD_CLANG_PLUGIN)
     endif()
   endif()
   if(ENFORCE_COMPATIBLE_LLVM AND NOT ACPP_EXPERIMENTAL_LLVM)
-    if(${LLVM_VERSION_MAJOR} GREATER 21)
-      message(SEND_ERROR "LLVM versions greater than 21 are not yet tested/supported, use -DACPP_EXPERIMENTAL_LLVM=ON if you still wish to try your luck.")
+    if(${LLVM_VERSION_MAJOR} GREATER 22)
+      message(SEND_ERROR "LLVM versions greater than 22 are not yet tested/supported, use -DACPP_EXPERIMENTAL_LLVM=ON if you still wish to try your luck.")
     endif()
     if(${LLVM_VERSION_MAJOR} GREATER 17)
       # Starting from LLVM 18, releases will have LLVM_VERSION_MINOR>0
@@ -745,12 +745,12 @@ set(ACPP_ROCM_CONFIG_FILE "{
 }
 ")
 
-file(WRITE ${ACPP_BINARY_ROOT}/acpp-core.json ${ACPP_CORE_CONFIG_FILE})
+file(WRITE ${ACPP_BINARY_ROOT}/acpp-core.json "${ACPP_CORE_CONFIG_FILE}")
 if(WITH_CUDA_BACKEND)
-  file(WRITE ${ACPP_BINARY_ROOT}/acpp-cuda.json ${ACPP_CUDA_CONFIG_FILE})
+  file(WRITE ${ACPP_BINARY_ROOT}/acpp-cuda.json "${ACPP_CUDA_CONFIG_FILE}")
 endif()
 if(WITH_ROCM_BACKEND)
-  file(WRITE ${ACPP_BINARY_ROOT}/acpp-rocm.json ${ACPP_ROCM_CONFIG_FILE})
+  file(WRITE ${ACPP_BINARY_ROOT}/acpp-rocm.json "${ACPP_ROCM_CONFIG_FILE}")
 endif()
 
 message(STATUS "Numa: ${NUMA_LIBRARY}")
@@ -785,6 +785,7 @@ set(ACPP_CORE_DEPLOYMENT_MANIFEST "{
   \"${ACPP_DEPLOYMENT_LLVM_TO_BACKEND_LIB}\" : \"/hipSYCL/llvm-to-backend/\",
   \"$ACPP_LIB_PATH/hipSYCL/bitcode/libkernel-sscp-host-full.bc\" : \"/hipSYCL/bitcode/\",
   \"$ACPP_LIB_PATH/hipSYCL/bitcode/libkernel-sscp-host-fast-full.bc\" : \"/hipSYCL/bitcode/\",
+  \"$ACPP_LIB_PATH/hipSYCL/acpp-sscp-host-c-runtime-import.lib\" : \"/hipSYCL/\",
   \"${ACPP_LLC_PATH}\" : \"/hipSYCL/ext/llvm/bin/\",
   \"${ACPP_OPT_PATH}\" : \"/hipSYCL/ext/llvm/bin/\",
   \"${ACPP_LLD_PATH}\" : \"/hipSYCL/ext/llvm/bin/\",
@@ -840,7 +841,7 @@ set(ACPP_OCL_DEPLOYMENT_MANIFEST "{
   \"${ACPP_DEPLOYMENT_MAIN_LIB_PATH}/hipSYCL/SHARED_LIB:rt-backend-ocl\" : \"/hipSYCL\",
   \"${ACPP_DEPLOYMENT_LLVM_TO_SPIRV_LIB}\" : \"/hipSYCL/llvm-to-backend/\",
   \"$ACPP_LIB_PATH/hipSYCL/bitcode/libkernel-sscp-spirv-full.bc\" : \"/hipSYCL/bitcode/\",
-  \"$ACPP_LIB_PATH/hipSYCL/ext/llvm-spirv/bin/llvm-spirv\" : \"/hipSYCL/ext/llvm-spirv/bin/\",
+  \"$ACPP_LIB_PATH/hipSYCL/ext/llvm-spirv/bin/llvm-spirv${CMAKE_EXECUTABLE_SUFFIX}\" : \"/hipSYCL/ext/llvm-spirv/bin/\",
   \"${OpenCL_LIBRARIES}\" : \"/\"
 }
 ")

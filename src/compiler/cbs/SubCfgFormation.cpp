@@ -290,15 +290,18 @@ getRegion(llvm::Function &F, const llvm::LoopInfo &LI, llvm::ArrayRef<llvm::Basi
 // calculate uniformity analysis
 hipsycl::compiler::VectorizationInfo
 getVectorizationInfo(llvm::Function &F, hipsycl::compiler::Region &R, llvm::LoopInfo &LI,
-                     llvm::DominatorTree &DT, llvm::PostDominatorTree &PDT, size_t Dim) {
+                     llvm::DominatorTree &DT, llvm::PostDominatorTree &PDT, size_t Dim,
+                     bool IsSscp) {
   hipsycl::compiler::VectorizationInfo VecInfo{F, R};
-  // seed varyingness
-  for (size_t D = 0; D < Dim - 1; ++D) {
+  // seed varyingness: only the local id of the innermost work-item loop (x for SSCP, the last
+  // dimension otherwise, as in createLoopsAround) steps by one from work-item to work-item. The
+  // others step once per row, so pinning them as contiguous too would make e.g. y - x or y <= x
+  // look uniform, and such values would not be kept per work-item across barriers
+  const size_t Inner = IsSscp ? 0 : Dim - 1;
+  for (size_t D = 0; D < Dim; ++D)
     VecInfo.setPinnedShape(*mergeGVLoadsInEntry(F, LocalIdGlobalNames[D]),
-                           hipsycl::compiler::VectorShape::cont());
-  }
-  VecInfo.setPinnedShape(*mergeGVLoadsInEntry(F, LocalIdGlobalNames[Dim - 1]),
-                         hipsycl::compiler::VectorShape::cont());
+                           D == Inner ? hipsycl::compiler::VectorShape::cont()
+                                      : hipsycl::compiler::VectorShape::varying());
 
   hipsycl::compiler::VectorizationAnalysis VecAna{VecInfo, LI, DT, PDT};
   VecAna.analyze();
@@ -1128,10 +1131,11 @@ void SubCFG::fixSingleSubCfgValues(
             }
 
           llvm::AllocaInst *Alloca = nullptr;
-          if (auto *RemAlloca = RemappedInstAllocaMap.lookup(OPI))
+          if (auto *RemAlloca = RemappedInstAllocaMap.lookup(OPI)) {
             Alloca = RemAlloca;
-          if (auto *LInst = llvm::dyn_cast<llvm::LoadInst>(OPI))
+          } else if (auto *LInst = llvm::dyn_cast<llvm::LoadInst>(OPI)) {
             Alloca = utils::getLoopStateAllocaForLoad(*LInst);
+          }
           if (!Alloca) {
             HIPSYCL_DEBUG_INFO << "[SubCFG] No alloca, yet for " << *OPI << "\n";
             Alloca = utils::arrayifyInstruction(
@@ -1186,8 +1190,8 @@ void SubCFG::fixSingleSubCfgValues(
             InstLoadMap[OPI].push_back(PHINode);
           } else {
             InstLoadMap[OPI].push_back(Load);
-            // This fixes issue 1898
-            // Here, the issue was that an inner loop was split, and the outer loop wasn't split.
+            // This fixes issues 1898 and 2224.
+            // In issue 1898, an inner loop was split, and the outer loop wasn't split.
             // All loop indices are uniform in the outer loop.
             // Therefore, they were loaded only once in the uniload block.
             // However, when the outer loop takes its backedge (without another barrier),
@@ -1195,21 +1199,18 @@ void SubCFG::fixSingleSubCfgValues(
             // Therefore, we should create a PHI node after the backedge of the outer loop
             // to select between the value loaded in the uniload block and the value from
             // the backedge of the outer loop.
-            // This also works well, for other cases of split loops, where the I actually dominates it's OPI..
-            // Let's just use it for all cases where the I is in a block with multiple predecessors.
+            // This is also required if the use dominates OPI. Replacing OPI directly with the
+            // load in that case would hide a loop-carried update from later uses. If no merge is
+            // required, the IDF is empty and the load is used directly.
 
             // First calculate a dominance frontier for the load (in either load/uniload BB) and OPI
             // Then use this information to insert PHI nodes at the frontiers
             // Generally use findLeastDominatingLoad to find the right value to use
             // in the PHI nodes and for replacing the use in I.
-            if (!DT.dominates(&I, OPI) || !llvm::isa<llvm::PHINode>(I) && NumPreds > 1) {
-              llvm::SmallPtrSet<llvm::BasicBlock *, 16> DefiningBlocks{OPI->getParent(), LoadBB_};
-              llvm::Instruction *SeedDefs[] = {OPI, Load};
-              fixValueByDominanceFrontierPHIs(I, OPI, DefiningBlocks, SeedDefs, InstLoadMap, Builder,
-                                              DT);
-            } else {
-              I.replaceUsesOfWith(OPI, Load);
-            }
+            llvm::SmallPtrSet<llvm::BasicBlock *, 16> DefiningBlocks{OPI->getParent(), LoadBB_};
+            llvm::Instruction *SeedDefs[] = {OPI, Load};
+            fixValueByDominanceFrontierPHIs(I, OPI, DefiningBlocks, SeedDefs, InstLoadMap, Builder,
+                                            DT);
           }
 #endif
         }
@@ -1479,7 +1480,7 @@ void formSubCfgs(llvm::Function &F, llvm::LoopInfo &LI, llvm::DominatorTree &DT,
 
   auto RImpl = getRegion(F, LI, Blocks);
   hipsycl::compiler::Region R{*RImpl};
-  auto VecInfo = getVectorizationInfo(F, R, LI, DT, PDT, Dim);
+  auto VecInfo = getVectorizationInfo(F, R, LI, DT, PDT, Dim, IsSscp);
 
   llvm::SmallPtrSet<llvm::BasicBlock *, 2> ExitingBlocks;
   R.getEndingBlocks(ExitingBlocks);
